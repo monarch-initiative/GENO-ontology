@@ -36,9 +36,10 @@ import_group:
   #  - id: so
   #  - id: uberon
 robot_java_args: '-Xmx8G'
-robot_report:
-  fail_on: ERROR
-  use_base_iris: TRUE
-  report_on:
-    - geno-base.owl
-    - edit
+robot:
+  report:
+    fail_on: ERROR
+    use_base_iris: TRUE
+    report_on:
+      - geno-base.owl
+      - edit
