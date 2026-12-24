@@ -3,7 +3,6 @@ title: "GENO ontology"
 github_org: monarch-initiative
 git_main_branch: develop
 repo: GENO-ontology
-report_fail_on: None
 workflows:
   - qc
 export_formats:
@@ -36,9 +35,10 @@ import_group:
   #  - id: so
   #  - id: uberon
 robot_java_args: '-Xmx8G'
-robot_report:
-  fail_on: ERROR
-  use_base_iris: TRUE
-  report_on:
-    - geno-base.owl
-    - edit
+robot:
+  report:
+    fail_on: ERROR
+    use_base_iris: TRUE
+    report_on:
+      - geno-base.owl
+      - edit

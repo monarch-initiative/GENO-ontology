@@ -2184,7 +2184,7 @@ AnnotationAssertion(oboInOwl:inSubset obo:GENO_0000137 <http://purl.obolibrary.o
 AnnotationAssertion(rdfs:label obo:GENO_0000137 "unspecified zygosity")
 SubClassOf(obo:GENO_0000137 obo:GENO_0000133)
 
-# Class: obo:GENO_0000138 (heritabililty)
+# Class: obo:GENO_0000138 (heritability)
 
 AnnotationAssertion(obo:IAO_0000115 obo:GENO_0000138 "The disposition of an entity to be transmitted to subsequent generations following a genetic replication or organismal reproduction event.")
 AnnotationAssertion(rdfs:comment obo:GENO_0000138 "We can use these terms to describe the heritability of genetic matieral or sequence features - e.g. chromosomal DNA or genes are heritable in that they are passed on to child cells/organisms).  Such genetic material has a heritable disposition in a cell or virion, in virtue of its being replicated in its cellular host and inherited by progeny cells (such that the sequence content it encodes is stably propagated in the genetic material of subsequence generations of cells).
