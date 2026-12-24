@@ -3,7 +3,6 @@ title: "GENO ontology"
 github_org: monarch-initiative
 git_main_branch: develop
 repo: GENO-ontology
-report_fail_on: None
 workflows:
   - qc
 export_formats:
