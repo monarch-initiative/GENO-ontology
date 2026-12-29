@@ -78,9 +78,11 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ steps.reviewer-token.outputs.token }}
-        # Keep the trusted CLAUDE.md: a fork could change its own review guidance.
+        # Drop any Claude configuration from the PR and keep the trusted CLAUDE.md:
+        # a fork could use these to steer its review or run commands.
         run: |
           gh pr checkout "$PR_NUMBER"
+          find . \( -name .claude -o -name .mcp.json -o -name 'CLAUDE*.md' \) -prune -exec rm -rf {} +
           git checkout "$GITHUB_SHA" -- CLAUDE.md
 
       - name: Run Claude Code Review
