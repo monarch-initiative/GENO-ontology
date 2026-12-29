@@ -1,0 +1,133 @@
+# AI review of pull requests. Adapted from obophenotype/uberon.
+#
+# Authenticates to GitHub as the `ai4c-reviewer` GitHub App (app id 4388239),
+# which is deliberately separate from `ai4c-agent`, the app that authors PRs.
+#
+# Required secrets:
+# - AI4C_REVIEWER_APP_ID
+# - AI4C_REVIEWER_PRIVATE_KEY
+# - ANTHROPIC_API_KEY (pay-per-use API key)
+name: Claude Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR number to review"
+        required: true
+        type: number
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number || github.event.inputs.pr_number }}
+  cancel-in-progress: true
+
+jobs:
+  claude-review:
+    # Secrets are not available to pull_request runs from forks, so those are
+    # skipped here; a maintainer can review them using workflow_dispatch.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.draft == false &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+      id-token: write
+
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pr_number }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      # Missing secrets otherwise surface as obscure token or auth errors.
+      - name: Check secrets are configured
+        env:
+          APP_ID: ${{ secrets.AI4C_REVIEWER_APP_ID }}
+          PRIVATE_KEY: ${{ secrets.AI4C_REVIEWER_PRIVATE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          set -euo pipefail
+          missing=""
+          [[ -n "${APP_ID:-}" ]]            || missing="$missing AI4C_REVIEWER_APP_ID"
+          [[ -n "${PRIVATE_KEY:-}" ]]       || missing="$missing AI4C_REVIEWER_PRIVATE_KEY"
+          [[ -n "${ANTHROPIC_API_KEY:-}" ]] || missing="$missing ANTHROPIC_API_KEY"
+          if [[ -n "$missing" ]]; then
+            echo "::error title=Claude review not configured::Missing secret(s):$missing. Add them to this repository, and check that the ai4c-reviewer GitHub App (app id 4388239) is installed on it."
+            exit 1
+          fi
+
+      - name: Generate ai4c-reviewer token
+        id: reviewer-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.AI4C_REVIEWER_APP_ID }}
+          private-key: ${{ secrets.AI4C_REVIEWER_PRIVATE_KEY }}
+
+      - name: Checkout PR branch (for workflow_dispatch)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ steps.reviewer-token.outputs.token }}
+        run: gh pr checkout "$PR_NUMBER"
+
+      - name: Run Claude Code Review
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ steps.reviewer-token.outputs.token }}
+          track_progress: ${{ github.event_name == 'pull_request' }}
+          # Bot PR authors to accept, not the reviewer identity.
+          allowed_bots: "claude,github-actions,ai4c-agent"
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr review:*),Bash(gh api:*),Bash(cat:*),Bash(sed:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(find:*),Bash(ls:*),Bash(grep:*),Bash(rg:*)"
+
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ env.PR_NUMBER }}
+
+            Review this pull request for GENO, the Genotype Ontology.
+
+            Follow the repository instructions in `CLAUDE.md`, including how to look up terms in `src/ontology/geno-edit.owl`.
+
+            Focus on:
+            - Hierarchy, proposed parents, and property domains, ranges and inverses being logically consistent, and consistent with GENO's model of genotypes, alleles, variants and zygosity
+            - Definitions being clear and matching the logical axioms, and any xrefs or PMIDs being real and adequately supportive
+            - Obsolete-term handling and replacement or consider annotations being safe
+            - Alignment with SO, RO and other imported ontologies: terms reused rather than duplicated
+            - OWL functional syntax and ODK conventions being preserved
+            - Workflow, auth, and repo-configuration regressions when the PR touches `.github` or `CLAUDE.md`
+
+            Do not review generated release files line by line.
+
+            Be constructive and specific. For each issue found, indicate severity:
+            - 🔴 CRITICAL: Must fix before merge
+            - 🟡 IMPORTANT: Should fix before merge
+            - 🔵 SUGGESTION: Optional improvement
+
+            Prefer inline comments for concrete file-level issues. Use the overall review summary to explain the main risks and the merge recommendation.
+
+            After reviewing, set the GitHub PR review status:
+
+            If there are any 🔴 CRITICAL or 🟡 IMPORTANT issues, submit a REQUEST_CHANGES review:
+            ```
+            gh pr review ${{ env.PR_NUMBER }} --request-changes --body "<your review summary>"
+            ```
+
+            If there are only 🔵 SUGGESTIONs or no issues, submit an APPROVE review:
+            ```
+            gh pr review ${{ env.PR_NUMBER }} --approve --body "<your review summary>"
+            ```
+
+            Always include a checklist at the top of your review:
+            - [ ] Hierarchy, parents and properties are consistent
+            - [ ] Definitions and supporting references look adequate
+            - [ ] Obsolete or replacement handling is safe
+            - [ ] OWL and ODK conventions appear preserved
+            - [ ] No obvious CI, auth, or workflow regression
